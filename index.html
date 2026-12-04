@@ -314,7 +314,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const nf = v => (Math.round(v * 10) / 10).toLocaleString('de-DE');
   const strip = s => String(s).replace(/\*\*/g, '');
   // Alle 5 Qualitätsziele des Shops erreicht → keine Einstiegsschwelle für Postpaid und DSL (ab dem ersten Vertrag)
-  const effR = (inp, R) => inp && inp.einstiegsfrei ? { ...R, ppSchwelle: 0, dslSchwelle: 0 } : R;
+  const effR = (inp, R) => { if (inp && inp.einstiegsfrei) R = { ...R, ppSchwelle: 0, dslSchwelle: 0 }; if (inp && inp.azubi) R = { ...R, fix: 0 }; return R; }; // Azubis: keine Fixprovision
   const gr = s => s > 0 ? `größer ${s} Stück` : 'ab dem ersten Stück';
   // Telefonie-Soll je Monat, gestaffelt nach Abwesenheitstagen (Urlaub + Krank): bis 6 Tage 250, bis 12 Tage 150, bis 18 Tage 100, länger 50
   const telSollFor = (R, tage) => tage <= R.telTage1 ? R.telSoll1 : tage <= R.telTage2 ? R.telSoll2 : tage <= R.telTage3 ? R.telSoll3 : R.telSoll4;
@@ -329,7 +329,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       `Wenn die DSL-Quote größer ${pf(R.dslSoll)} ist, erhält der Mitarbeiter ${eur(R.dslBetragHoch)} je DSL-Neuvertrag ${gr(R.dslSchwelle)}, sonst ${eur(R.dslBetragNiedrig)} je DSL-Neuvertrag ${gr(R.dslSchwelle)}. DSL-Quote = DSL-Neuverträge / (Postpaid „normal“ + VVL).`,
       `Der Mitarbeiter erhält je Urlaubstag und Krankheitstag ${eur(R.abwBetrag)} Provisionsauszahlung.`,
       'Mündliche Nebenabreden zu dieser Abrechnung bestehen nicht. Jede Änderung der Abrechnung muss schriftlich vereinbart werden.',
-      `FIXPROVISION: Der Mitarbeiter erhält mindestens ${eur(R.fix)} PROVISION FIX pro Monat, auch wenn die Provisionszahlung aus Vertriebszahlen und Qualitätszielen nicht erreicht wird.`
+      R.fix > 0 ? `FIXPROVISION: Der Mitarbeiter erhält mindestens ${eur(R.fix)} PROVISION FIX pro Monat, auch wenn die Provisionszahlung aus Vertriebszahlen und Qualitätszielen nicht erreicht wird.` : 'Auszubildende erhalten keine Fixprovision. Die Provision ergibt sich ausschließlich aus Vertriebszahlen und Qualitätszielen.'
     ];
     if (inp && inp.einstiegsfrei) L.splice(L.length - 1, 0, 'Alle fünf monatlichen Qualitätsziele des Shops wurden erreicht: Postpaid und DSL werden in diesem Monat ab dem ersten Vertrag provisioniert (keine Einstiegsschwelle).');
     return L;
@@ -366,7 +366,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const pushText = String(inp.pushText || '').trim();
     rows.push({ row: 'push', rich: '**Push-Provision**' + (pushText ? ': ' + pushText : ''), label: 'Push-Provision' + (pushText ? ': ' + pushText : ''), quote: null, ist: null, rel: null, betrag: null, aus: r2(n(inp.pushBetrag)) });
     const summe = r2(rows.reduce((s, r) => s + r.aus, 0));
-    const tz = !!inp.teilzeit;
+    const tz = !!inp.teilzeit || !!inp.azubi;
     const tvSollAnteilig = (tz ? R.tvSollTZ : R.tvSoll) * q.anteil;
     const osSollAnteilig = (tz ? R.osSollTZ : R.osSoll) * q.anteil;
     const has = v => !(v === '' || v == null || (typeof v === 'number' && !isFinite(v)));
@@ -401,7 +401,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const brutto = r2(summe + qual.reduce((s, x) => s + x.betrag, 0) + msy.betrag + korr.reduce((s, k) => s + k.betrag, 0) + (sl ? sl.betrag : 0));
     const sonder = { betrag: r2(n(inp.sonderBetrag)), text: String(inp.sonderText || '').trim() };
     const total = r2(Math.max(brutto, R.fix) + sonder.betrag);
-    return { q, rows, summe, qual, msy, korr, sonder, sl, brutto, total, fixGreift: brutto < R.fix, tz };
+    return { q, rows, summe, qual, msy, korr, sonder, sl, brutto, total, fixGreift: brutto < R.fix, tz, fix: R.fix, azubi: !!inp.azubi };
   }
 
   // ---------- Excel-Export (gleiches Layout wie PDF, mit Formeln) ----------
@@ -512,7 +512,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     cell('A' + r, 'Auszahlungsbetrag', { fill: 'gr', bold: true, size: 16, underline: true, border: false });
     cell('E' + r, monat, { fill: 'gr', bold: true, size: 13, underline: true, h: 'right', border: false });
     const sumExpr = `F${rSum}+${addCells.join('+')}`;
-    cell('F' + r, fx(sonderCell ? `MAX(${sumExpr},${R.fix})+${sonderCell}` : `MAX(${sumExpr},${R.fix})`, res.total),
+    cell('F' + r, fx(sonderCell ? `MAX(${sumExpr},${res.fix})+${sonderCell}` : `MAX(${sumExpr},${res.fix})`, res.total),
       { fill: 'gr', bold: true, size: 16, underline: 'doubleAccounting', fmt: '#,##0.00 "€"', h: 'right', border: false });
     ws.getRow(r).height = 26; ws.getRow(r + 1).height = 30;
     cell('A' + (r + 2), 'Datum & Unterschrift Mitarbeiter', { fill: 'gr', size: 9, border: false });
@@ -520,7 +520,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     ['A', 'B', 'C', 'D', 'E', 'F'].forEach(c => { const x = ws.getCell(c + (r + 2)); x.border = { top: thin }; });
     for (let i = r; i <= r + 2; i++) { ws.getCell('A' + i).border = { ...(ws.getCell('A' + i).border || {}), left: thin }; ws.getCell('F' + i).border = { ...(ws.getCell('F' + i).border || {}), right: thin }; }
     ['A', 'B', 'C', 'D', 'E', 'F'].forEach(c => { ws.getCell(c + r).border = { ...(ws.getCell(c + r).border || {}), top: thin }; ws.getCell(c + (r + 2)).border = { ...(ws.getCell(c + (r + 2)).border || {}), bottom: thin }; });
-    if (res.fixGreift) cell('F' + (r + 1), `Fixprovision greift (berechnet ${eur(res.brutto)})`, { fill: 'gr', size: 8, h: 'right', border: false });
+    if (res.fixGreift && res.fix > 0) cell('F' + (r + 1), `Fixprovision greift (berechnet ${eur(res.brutto)})`, { fill: 'gr', size: 8, h: 'right', border: false });
     r += 4;
     cell('A' + r, 'Regularien:', { bold: true, size: 9, underline: true, color: 'FF1F4E79' }); r++;
     regularien(R, inp).forEach((t, i, arr) => {
@@ -697,7 +697,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     txt(totS, X[6] - 1.6, gy + 4.4, { bold: true, size: 11, align: 'right' });
     const ux = Math.min(166, X[6] - 2.5 - doc.getTextWidth(totS));
     doc.line(ux, gy + 5.4, X[6] - 1.5, gy + 5.4); doc.line(ux, gy + 6, X[6] - 1.5, gy + 6);
-    if (res.fixGreift) txt(`Fixprovision greift (berechnet ${eur2(res.brutto)})`, X[6] - 1.6, gy + 8.5, { size: 5.5, align: 'right' });
+    if (res.fixGreift && res.fix > 0) txt(`Fixprovision greift (berechnet ${eur2(res.brutto)})`, X[6] - 1.6, gy + 8.5, { size: 5.5, align: 'right' });
     txt('Datum & Unterschrift Mitarbeiter', X[0] + 0.6, gy + gh - 0.8, { size: 6.5 });
     txt('Datum & Unterschrift Vorgesetzter', 118.5, gy + gh - 0.8, { size: 6.5 });
     // Digitale Unterschrift Mitarbeiter (Datum links, Unterschrift daneben)
@@ -1121,7 +1121,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       { label: 'je verkauften Installationsservice (größer 100 Euro)', ziel: R.zielInst, ist: g('inst') },
       { label: 'je Installation Vorort vom Mitarbeiter (größer 100 Euro)', ziel: R.zielInstVor, ist: g('instVor'), plain: true }
     ];
-    return { q: {}, rows, summe, qual, msy: { betrag: 0 }, korr, sonder, sl, brutto, total, fixGreift: brutto < R.fix, ziele, firma: FIRMA };
+    return { q: {}, rows, summe, qual, msy: { betrag: 0 }, korr, sonder, sl, brutto, total, fixGreift: brutto < R.fix, fix: R.fix, ziele, firma: FIRMA };
   }
 
   // ---------- PDF (1:1 nach Vorlage „Provisionsabrechnung Fachverkäufer“) ----------
@@ -1709,7 +1709,7 @@ function Sheet({ inp, res, R }) {
       <div className="total">
         <span>Auszahlungsbetrag</span>
         <strong>{eur(res.total)}</strong>
-        {res.fixGreift && <em>Fixprovision greift (berechnet {eur(res.brutto)})</em>}
+        {res.fixGreift && res.fix > 0 && <em>Fixprovision greift (berechnet {eur(res.brutto)})</em>}
       </div>
     </aside>
   );
@@ -1728,7 +1728,8 @@ function Editor({ inp, R, onPatch, onReset, onBack, onXlsx, onPdf, busy, importe
         <section className="inputs">
           <div className="card">
             <h2>Mitarbeiter</h2>
-            {CUR.features.teilzeit && <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!inp.teilzeit} onChange={e => onPatch({ teilzeit: e.target.checked })} /> Azubi / Teilzeit (Ziel {R.tvSollTZ} TV, {R.osSollTZ} Online-Schutz)</label>}
+            {CUR.features.teilzeit && <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!inp.azubi} onChange={e => onPatch({ azubi: e.target.checked })} /> Azubi (keine Fixprovision, Ziel {R.tvSollTZ} TV, {R.osSollTZ} Online-Schutz)</label>}
+            {CUR.features.teilzeit && <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!inp.teilzeit} onChange={e => onPatch({ teilzeit: e.target.checked })} /> Teilzeit (Ziel {R.tvSollTZ} TV, {R.osSollTZ} Online-Schutz)</label>}
             {CUR.features.einstieg && <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!inp.einstiegsfrei} onChange={e => onPatch({ einstiegsfrei: !e.target.checked })} /> Einstiegsschwelle gilt (ohne Haken: Postpaid und DSL ab dem 1. Vertrag)</label>}
             <div className="grid">
               <Field label="Name (Abrechnung)" type="text" value={inp.name} onChange={up('name')} />
@@ -2064,7 +2065,7 @@ function textToGrid(t) {
   return lines.map(l => l.split(dl).map(c => c.trim().replace(/^"|"$/g, '')));
 }
 
-function Vorschau({ vis, data, R, hist, tzSet, slSet, esSet, onBack }) {
+function Vorschau({ vis, data, R, hist, tzSet, azSet = {}, slSet, esSet, onBack }) {
   const isO2 = CUR.id === 'o2';
   const [raw, setRaw] = useState(() => load(pk('prev'), null));
   useEffect(() => save(pk('prev'), raw), [raw]);
@@ -2122,14 +2123,14 @@ function Vorschau({ vis, data, R, hist, tzSet, slSet, esSet, onBack }) {
       const inp = { ...CUR.BLANK, name: e.sheet, vollerName: e.fullName, monat, jahr: String(jahr),
         po: hr('po'), kombi: hr('kombi'), vvl: hr('vvl'), dsl: hr('dsl'), dslVvl: hr('dslVvl'), handys: hr('handys'), ks: hr('ks'), tv: hr('tv'), schutzOnline: hr('schutzOnline'),
         kombiData: prow.kombiData ?? '', zubStk: prow.zubStk ?? '', zubMarge: prow.zubMarge ?? '', fachhandel: prow.fachhandel ?? '', urlaub: abwD || '', krank: '', ...qv,
-        teilzeit: !!tzSet[e.sheet], einstiegsfrei: !!esSet[`${jahr}|${monat}|${e.sheet}`], shopleiter: !!sl.on, slRate1: sl.r1 ?? '', slRate2: sl.r2 ?? '', slZiel: sl.ziel ?? '', slIst: '' };
+        teilzeit: !!tzSet[e.sheet], azubi: !!azSet[e.sheet], einstiegsfrei: !!esSet[`${jahr}|${monat}|${e.sheet}`], shopleiter: !!sl.on, slRate1: sl.r1 ?? '', slRate2: sl.r2 ?? '', slZiel: sl.ziel ?? '', slIst: '' };
       const res = calc(inp, R);
       const pj = mi === 0 ? jahr - 1 : jahr, pmon = MONATE[(mi + 11) % 12], nm = String(e.fullName).trim().toLowerCase();
       const ph = Object.values(hist || {}).find(h => String(h.jahr) === String(pj) && h.monat === pmon && (h.sheet === e.sheet || String(h.name || '').trim().toLowerCase() === nm));
       out.push({ e, m, inp, res, hr, prev: ph ? ph.total : null });
     });
     return { rows: out, unmatched: raw.rows.filter(r => !used.has(r.name)) };
-  }, [raw, data, R, factor, qm, abw, monat, jahr, tzSet, slSet, esSet, hist, isO2, vis]);
+  }, [raw, data, R, factor, qm, abw, monat, jahr, tzSet, azSet, slSet, esSet, hist, isO2, vis]);
 
   const sumT = rows.reduce((s, x) => s + x.res.total, 0);
   const sumPrev = rows.reduce((s, x) => s + (x.prev == null ? 0 : x.prev), 0), nPrev = rows.filter(x => x.prev != null).length;
@@ -2189,7 +2190,7 @@ function Vorschau({ vis, data, R, hist, tzSet, slSet, esSet, onBack }) {
                       return (
                         <tr key={x.e.sheet}>
                           <td className="who"><strong>{x.e.fullName}</strong>
-                            {x.res.fixGreift && <small className="tag">Fix greift</small>}
+                            {x.res.fixGreift && x.res.fix > 0 && <small className="tag">Fix greift</small>}
                             {x.inp.shopleiter && <small className="tag note" title="Marge Ist fehlt, daher keine Shopleiter-Provision">Shopleiter ohne Marge</small>}
                             {ab.length > 0 && <div className="abz">{ab.map(q => <span key={q.row} className="chip neg">{SH[q.row]} {eur(q.betrag)}</span>)}</div>}
                           </td>
@@ -2532,6 +2533,7 @@ function App() {
   const [ov, setOv] = useState(() => load(pk('ov'), {}));
   const [slSet, setSlSet] = useState(() => load(pk('sl'), CUR.SL_DEFAULTS));
   const [tzSet, setTzSet] = useState(() => load(pk('tz'), {}));
+  const [azSet, setAzSet] = useState(() => load(pk('az'), {})); // Azubis: keine Fixprovision
   const [esSet, setEsSet] = useState(() => load(pk('es'), {})); // je Monat|Mitarbeiter: alle 5 Qualitätsziele erreicht
   const [manual, setManual] = useState(() => load(pk('manual'), { ...CUR.BLANK, name: '', vollerName: '' }));
   const [edit, setEdit] = useState(null); // sheet-Name | '__manual'
@@ -2548,6 +2550,7 @@ function App() {
   useEffect(() => save(pk('ov'), ov), [ov]);
   useEffect(() => save(pk('sl'), slSet), [slSet]);
   useEffect(() => save(pk('tz'), tzSet), [tzSet]);
+  useEffect(() => save(pk('az'), azSet), [azSet]);
   useEffect(() => save(pk('es'), esSet), [esSet]);
   useEffect(() => save(pk('manual'), manual), [manual]);
 
@@ -2590,7 +2593,7 @@ function App() {
       const base = { ...CUR.BLANK, ...row.inp, ...(tel ? { [CUR.telField]: tel.tel } : {}), ...(dne ? { werb: dne.werb } : {}) };
       const sl = slSet[e.sheet] || {};
       const inp = { ...base, name: e.sheet, vollerName: e.fullName, ...shared, ...(o.fields || {}),
-        teilzeit: !!tzSet[e.sheet], einstiegsfrei: !!esSet[key(e.sheet)], shopleiter: !!sl.on, slRate1: sl.r1 ?? '', slRate2: sl.r2 ?? '', slZiel: (o.fields || {}).slZiel ?? sl.ziel ?? '', slIst: (o.fields || {}).slIst ?? '' };
+        teilzeit: !!tzSet[e.sheet], azubi: !!azSet[e.sheet], einstiegsfrei: !!esSet[key(e.sheet)], shopleiter: !!sl.on, slRate1: sl.r1 ?? '', slRate2: sl.r2 ?? '', slZiel: (o.fields || {}).slZiel ?? sl.ziel ?? '', slIst: (o.fields || {}).slIst ?? '' };
       const include = o.include ?? row.active;
       const todo = CUR.todo(inp, row, data);
       if (inp.shopleiter && !(Number(inp.slZiel) > 0)) todo.push({ t: 'Shopleiter: Margenziel fehlt' });
@@ -2604,7 +2607,7 @@ function App() {
       const sent = o.sent || null;
       return { e, row, inp, include, todo: todoF, tel, credited, sent, sig: o.sig || null, sigChanged, sentChanged: !!(sent && Math.abs((sent.total || 0) - res0.total) > 0.004), edited: !!(o.fields && Object.keys(o.fields).some(k => !['sonderBetrag', 'sonderText', 'slZiel', 'slIst', 'notiz'].includes(k))), res: res0 };
     });
-  }, [data, meta, ov, R, slSet, tzSet, esSet]);
+  }, [data, meta, ov, R, slSet, tzSet, azSet, esSet]);
   const list = useMemo(() => listAll.filter(x => vis(x.e.sheet)), [listAll, vis]);
   const chosen = list.filter(x => x.include);
   const sum = chosen.reduce((s, x) => s + x.res.total, 0);
@@ -2612,6 +2615,7 @@ function App() {
   const patchSl = (sheet, p) => {
     const s = {}; const month = {};
     if ('teilzeit' in p) setTzSet(x => ({ ...x, [sheet]: !!p.teilzeit }));
+    if ('azubi' in p) setAzSet(x => ({ ...x, [sheet]: !!p.azubi }));
     if ('einstiegsfrei' in p) setEsSet(x => ({ ...x, [key(sheet)]: !!p.einstiegsfrei }));
     if ('shopleiter' in p) s.on = p.shopleiter;
     if ('slRate1' in p) s.r1 = p.slRate1;
@@ -2619,7 +2623,7 @@ function App() {
     if ('slZiel' in p) { s.ziel = p.slZiel; month.slZiel = p.slZiel; }
     if ('slIst' in p) month.slIst = p.slIst;
     if (Object.keys(s).length) setSlSet(x => ({ ...x, [sheet]: { r1: '5', r2: '10', ...(x[sheet] || {}), ...s } }));
-    const rest = Object.fromEntries(Object.entries(p).filter(([k]) => !['teilzeit', 'einstiegsfrei', 'shopleiter', 'slRate1', 'slRate2'].includes(k)));
+    const rest = Object.fromEntries(Object.entries(p).filter(([k]) => !['teilzeit', 'azubi', 'einstiegsfrei', 'shopleiter', 'slRate1', 'slRate2'].includes(k)));
     if (Object.keys(rest).length) patch(sheet, { fields: rest });
   };
   const setEsAll = v => setEsSet(x => { const n = { ...x }; list.forEach(l => { n[key(l.e.sheet)] = v; }); return n; });
@@ -2781,7 +2785,7 @@ function App() {
       zip.file(`Uebersicht_${safe(meta.monat)}_${meta.jahr}.xlsx`, await wb.xlsx.writeBuffer());
       return zip.generateAsync({ type: 'uint8array' });
   }
-  const backupObj = () => ({ app: 'hetec-provisionsabrechnung', profil: CUR.id, version: 1, erstellt: new Date().toISOString(), data, meta, ov, slSet, tzSet, esSet, mailSet, R, manual, hist });
+  const backupObj = () => ({ app: 'hetec-provisionsabrechnung', profil: CUR.id, version: 1, erstellt: new Date().toISOString(), data, meta, ov, slSet, tzSet, azSet, esSet, mailSet, R, manual, hist });
   const backupName = () => `Sicherung_Provision_${CUR.id}_${safe(meta.monat)}_${meta.jahr}_${new Date().toISOString().slice(0, 10)}.json`;
   function saveBackup() {
     download(new Blob([JSON.stringify(backupObj(), null, 1)], { type: 'application/json' }), backupName());
@@ -2798,6 +2802,7 @@ function App() {
       if (b.ov) setOv(b.ov);
       if (b.slSet) setSlSet(b.slSet);
       if (b.tzSet) setTzSet(b.tzSet);
+      if (b.azSet) setAzSet(b.azSet);
       if (b.esSet) setEsSet(b.esSet);
       if (b.mailSet) setMailSet(b.mailSet);
       if (b.R) setR({ ...CUR.core.DEFAULT_RULES, ...b.R });
@@ -2895,7 +2900,7 @@ ${chosen.map((x, k) => { const nm = String(x.inp.vollerName || x.e.sheet).trim()
         onXlsx={() => oneXlsx(x.inp)} onPdf={() => onePdf(x.inp)} /></div>);
   }
 
-  if (showPrev) return (<Vorschau vis={vis} data={data} R={R} hist={hist} tzSet={tzSet} slSet={slSet} esSet={esSet} onBack={() => setShowPrev(false)} />);
+  if (showPrev) return (<Vorschau vis={vis} data={data} R={R} hist={hist} tzSet={tzSet} azSet={azSet} slSet={slSet} esSet={esSet} onBack={() => setShowPrev(false)} />);
 
   if (showHist) return (<div className="wrap"><Header /><Historie vis={vis} hist={hist} setHist={setHist} title={CUR.title} profil={CUR.id} defJahr={meta.jahr} onBack={() => setShowHist(false)} /></div>);
 
@@ -3022,7 +3027,7 @@ ${chosen.map((x, k) => { const nm = String(x.inp.vollerName || x.e.sheet).trim()
                         <input className="mini" inputMode="decimal" aria-label="Sonderprovision Betrag" value={f.sonderBetrag ?? ''} placeholder="€" onChange={ev => patch(x.e.sheet, { fields: { sonderBetrag: ev.target.value } })} />
                         {(f.sonderBetrag || f.sonderText) ? <input className="mini an" aria-label="Anlass Sonderprovision" value={f.sonderText ?? ''} placeholder="Anlass" onChange={ev => patch(x.e.sheet, { fields: { sonderText: ev.target.value } })} /> : null}
                       </td>
-                      <td className="r pay"><strong>{eur(x.res.total)}</strong><small>Provision {eur(Math.max(x.res.brutto, R.fix))}{x.res.sl ? ' · SL ' + eur(x.res.sl.betrag) : ''}</small></td>
+                      <td className="r pay"><strong>{eur(x.res.total)}</strong><small>Provision {eur(Math.max(x.res.brutto, x.res.fix))}{x.res.sl ? ' · SL ' + eur(x.res.sl.betrag) : ''}</small></td>
                       <td className="acts">
                         <button className={'btn-s' + (x.inp.signImg ? ' sentbtn' : '')} onClick={() => onePdf(x.inp)} disabled={!!busy} title={x.inp.signImg ? 'PDF inklusive Unterschrift des Mitarbeiters' : 'PDF erzeugen'}>{x.inp.signImg ? 'PDF ✍' : 'PDF'}</button>
                         <button className={'btn-s' + (x.sent ? ' sentbtn' : '')} onClick={() => setMailDlg(x.e.sheet)} disabled={!!busy}>{x.sent ? '✓ E-Mail' : 'E-Mail'}</button>
@@ -3048,7 +3053,8 @@ ${chosen.map((x, k) => { const nm = String(x.inp.vollerName || x.e.sheet).trim()
                         <td colSpan={CUR.kpis.length + 4}>
                           <div className="morebar">
                             <button className="btn-s" onClick={() => setEdit(x.e.sheet)}>Bearbeiten</button>
-                            {CUR.features.teilzeit && <label className="tgl"><input type="checkbox" checked={!!i.teilzeit} onChange={ev => patchSl(x.e.sheet, { teilzeit: ev.target.checked })} />Azubi/TZ</label>}
+                            {CUR.features.teilzeit && <label className="tgl" title="Azubi: keine Fixprovision"><input type="checkbox" checked={!!i.azubi} onChange={ev => patchSl(x.e.sheet, { azubi: ev.target.checked })} />Azubi</label>}
+                            {CUR.features.teilzeit && <label className="tgl"><input type="checkbox" checked={!!i.teilzeit} onChange={ev => patchSl(x.e.sheet, { teilzeit: ev.target.checked })} />Teilzeit</label>}
                             {CUR.features.einstieg && <label className="tgl" title="Haken = Einstiegsschwelle gilt. Ohne Haken: Postpaid und DSL ab dem 1. Vertrag"><input type="checkbox" checked={!i.einstiegsfrei} onChange={ev => patchSl(x.e.sheet, { einstiegsfrei: !ev.target.checked })} />Einstiegsschwelle</label>}
                             <label className="tgl"><input type="checkbox" checked={!!i.shopleiter} onChange={ev => patchSl(x.e.sheet, { shopleiter: ev.target.checked })} />Shopleiter</label>
                             {x.sent && <button className="link" onClick={() => patch(x.e.sheet, { sent: null })}>Versand-Haken entfernen</button>}
