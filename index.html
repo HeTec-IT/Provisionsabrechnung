@@ -2731,16 +2731,19 @@ function App() {
   const [seedBox, setSeedBox] = useState(null);
   const [seedPw, setSeedPw] = useState('');
   useEffect(() => {
-    fetch('historie-seed.enc.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.ct && (j.rev || 1) > seedRevDone()) setSeedBox({ ...j, upd: seedRevDone() > 0 }); }).catch(() => {});
+    // Unverschlüsselte Start-Historie: wird ohne Eingabe automatisch übernommen
+    fetch('historie-seed.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.data && (j.rev || 1) > seedRevDone()) applySeed(j.data, j.rev || 1); }).catch(() => {});
   }, []);
   async function unlockSeed() {
-    try {
-      const plain = await decryptSeed(seedBox, seedPw), rev = seedBox.rev || 1;
+    try { applySeed(await decryptSeed(seedBox, seedPw), seedBox.rev || 1); } catch (e) { setMsg('Passwort falsch oder Datei beschädigt.'); }
+  }
+  function applySeed(plain, rev) {
+    {
       let total = 0, upd = 0;
       Object.keys(PROFILES).forEach(id => {
         const src = plain[id] && plain[id].hist;
         if (src) {
-          if (id === CUR.id) { const r = mergeHist(hist, src, true); setHist(r.out); total += r.n; upd += r.upd; }
+          if (id === CUR.id) { const r = mergeHist(load(pk('hist'), {}), src, true); setHist(h => mergeHist(h, src, true).out); total += r.n; upd += r.upd; }
           else {
             const k = PROFILES[id].prefix + '_hist'; let cur = {};
             try { cur = JSON.parse(localStorage.getItem(k)) || {}; } catch (e) {}
@@ -2751,8 +2754,8 @@ function App() {
         try { localStorage.setItem(PROFILES[id].prefix + '_seedDone', JSON.stringify(rev)); } catch (e) {}
       });
       setSeedBox(null); setSeedPw('');
-      setMsg(`Historie freigeschaltet: ${total} Einträge übernommen${upd ? `, ${upd} korrigiert` : ''} (o2 Shops und Fachhandel). Sie liegt jetzt nur lokal in diesem Browser.`);
-    } catch (e) { setMsg('Passwort falsch oder Datei beschädigt.'); }
+      setMsg(`Historie aktualisiert: ${total} Einträge übernommen${upd ? `, ${upd} korrigiert` : ''} (o2 Shops und Fachhandel).`);
+    }
   }
   const recordMonth = xs => {
     if (!xs.length || !meta.monat) return;
