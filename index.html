@@ -299,7 +299,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     telTage1: 6, telSoll1: 250, telTage2: 12, telSoll2: 150, telTage3: 18, telSoll3: 100, telSoll4: 50,
     tvSoll: 6, osSoll: 11, tvSollTZ: 3, osSollTZ: 11,
     msySoll: 0.85, msyBonus: 100,
-    fix: 250
+    fix: 250,
+    // Azubis: eigene Einstiegsschwellen
+    azPpSchwelle: 3, azKombiSoll: 0.25, azDslSchwelle1: 0, azDslSchwelle2: 2, azVvlSchwelle: 8
   };
 
   const KORR_LABELS = ['Korrektur Werbeversprechen', 'Korrektur PS', 'Korrektur Marketing', 'Korrektur o2 TV', 'Korrektur Online-Schutz', 'Sonstige Korrektur'];
@@ -314,7 +316,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const nf = v => (Math.round(v * 10) / 10).toLocaleString('de-DE');
   const strip = s => String(s).replace(/\*\*/g, '');
   // Alle 5 Qualitätsziele des Shops erreicht → keine Einstiegsschwelle für Postpaid und DSL (ab dem ersten Vertrag)
-  const effR = (inp, R) => { if (inp && inp.einstiegsfrei) R = { ...R, ppSchwelle: 0, dslSchwelle: 0 }; if (inp && inp.azubi) R = { ...R, fix: 0 }; return R; }; // Azubis: keine Fixprovision
+  // Azubis: keine Fixprovision, eigene Einstiegsschwellen (Postpaid größer 3 & Kombicard-Quote größer 25 %, DSL ab dem 1. / 30 € größer 2 bei Quote, VVL größer 8)
+  const effR = (inp, R) => {
+    R = { ...R, dslSchwelle1: R.dslSchwelle, kombiSoll: null };
+    if (inp && inp.azubi) R = { ...R, fix: 0, ppSchwelle: R.azPpSchwelle ?? 3, kombiSoll: R.azKombiSoll ?? 0.25, dslSchwelle1: R.azDslSchwelle1 ?? 0, dslSchwelle: R.azDslSchwelle2 ?? 2, vvlSchwelle: R.azVvlSchwelle ?? 8 };
+    if (inp && inp.einstiegsfrei) R = { ...R, ppSchwelle: 0, dslSchwelle: 0, dslSchwelle1: 0, kombiSoll: null };
+    return R;
+  };
   const gr = s => s > 0 ? `größer ${s} Stück` : 'ab dem ersten Stück';
   // Telefonie-Soll je Monat, gestaffelt nach Abwesenheitstagen (Urlaub + Krank): bis 6 Tage 250, bis 12 Tage 150, bis 18 Tage 100, länger 50
   const telSollFor = (R, tage) => tage <= R.telTage1 ? R.telSoll1 : tage <= R.telTage2 ? R.telSoll2 : tage <= R.telTage3 ? R.telSoll3 : R.telSoll4;
@@ -325,12 +333,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       `Sollten die Qualitätsziele von dem Mitarbeiter nicht erreicht werden, wird je Qualitätsziel, welches nicht erreicht wird, ${pf(R.abzug)} von der Provisionssumme abgezogen.`,
       `Qualitätsziele o2 TV und Online-Schutz je Monat (anteilig nach Arbeitstagen): Vollzeit ${R.tvSoll} TV und ${R.osSoll} Online-Schutz, Azubis/Teilzeit ${R.tvSollTZ} TV und ${R.osSollTZ} Online-Schutz.`,
       `Wenn der Mitarbeiter einen MSY Wert größer ${pf(R.msySoll)} erreicht, gibt es einmalig ${eur(R.msyBonus)} für den Mitarbeiter.`,
-      `Der Mitarbeiter erhält ${eur(R.ppBetrag)} je o2 Postpaid-Neuvertrag ${gr(R.ppSchwelle)}.`,
-      `Wenn die DSL-Quote größer ${pf(R.dslSoll)} ist, erhält der Mitarbeiter ${eur(R.dslBetragHoch)} je DSL-Neuvertrag ${gr(R.dslSchwelle)}, sonst ${eur(R.dslBetragNiedrig)} je DSL-Neuvertrag ${gr(R.dslSchwelle)}. DSL-Quote = DSL-Neuverträge / (Postpaid „normal“ + VVL).`,
+      R.kombiSoll != null
+        ? `Der Mitarbeiter erhält ${eur(R.ppBetrag)} je o2 Postpaid-Neuvertrag ${gr(R.ppSchwelle)}, wenn die Kombicard-Quote größer ${pf(R.kombiSoll)} ist. Kombicard-Quote = (Kombi + Kombi Data) / Postpaid „normal“.`
+        : `Der Mitarbeiter erhält ${eur(R.ppBetrag)} je o2 Postpaid-Neuvertrag ${gr(R.ppSchwelle)}.`,
+      R.dslSchwelle1 !== R.dslSchwelle
+        ? `Der Mitarbeiter erhält ${eur(R.dslBetragNiedrig)} je DSL-Neuvertrag ${gr(R.dslSchwelle1)}. Wenn die DSL-Quote größer ${pf(R.dslSoll)} ist, erhält er für jeden DSL-Neuvertrag ${gr(R.dslSchwelle)} ${eur(R.dslBetragHoch)}. DSL-Quote = DSL-Neuverträge / (Postpaid „normal“ + VVL).`
+        : `Wenn die DSL-Quote größer ${pf(R.dslSoll)} ist, erhält der Mitarbeiter ${eur(R.dslBetragHoch)} je DSL-Neuvertrag ${gr(R.dslSchwelle)}, sonst ${eur(R.dslBetragNiedrig)} je DSL-Neuvertrag ${gr(R.dslSchwelle)}. DSL-Quote = DSL-Neuverträge / (Postpaid „normal“ + VVL).`,
       `Der Mitarbeiter erhält je Urlaubstag und Krankheitstag ${eur(R.abwBetrag)} Provisionsauszahlung.`,
       'Mündliche Nebenabreden zu dieser Abrechnung bestehen nicht. Jede Änderung der Abrechnung muss schriftlich vereinbart werden.',
       R.fix > 0 ? `FIXPROVISION: Der Mitarbeiter erhält mindestens ${eur(R.fix)} PROVISION FIX pro Monat, auch wenn die Provisionszahlung aus Vertriebszahlen und Qualitätszielen nicht erreicht wird.` : 'Auszubildende erhalten keine Fixprovision. Die Provision ergibt sich ausschließlich aus Vertriebszahlen und Qualitätszielen.'
     ];
+    if (inp && inp.azubi) L.splice(L.length - 1, 0, `Für Auszubildende gelten eigene Einstiegsschwellen: Postpaid ${gr(R.ppSchwelle)}${R.kombiSoll != null ? ` bei Kombicard-Quote größer ${pf(R.kombiSoll)}` : ''}, DSL ${gr(R.dslSchwelle1)}${R.dslSchwelle1 !== R.dslSchwelle ? ` (${eur(R.dslBetragHoch)} ${gr(R.dslSchwelle)} bei DSL-Quote größer ${pf(R.dslSoll)})` : ''}, VVL ${gr(R.vvlSchwelle)}.`);
     if (inp && inp.einstiegsfrei) L.splice(L.length - 1, 0, 'Alle fünf monatlichen Qualitätsziele des Shops wurden erreicht: Postpaid und DSL werden in diesem Monat ab dem ersten Vertrag provisioniert (keine Einstiegsschwelle).');
     return L;
   }
@@ -348,14 +361,24 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       poGes: po + kombi + kombiData,
       ks: handys > 0 ? ks / handys : 0,
       dsl: basis > 0 ? dsl / basis : 0,
+      kombi: po > 0 ? (kombi + kombiData) / po : 0,
       anteil: von > 0 ? at / von : 1
     };
     const p = v => Math.round(v * 100) + ' %';
     const dslRel = Math.max(dsl - R.dslSchwelle, 0), dslOk = q.dsl > R.dslSoll;
+    // Azubi: zwei DSL-Schwellen (15 € ab dem 1., bei Quote über Soll 30 € größer 2). Sonst gleiche Schwelle, Zeilen schließen sich aus.
+    const S1 = R.dslSchwelle1 ?? R.dslSchwelle, S2 = R.dslSchwelle, dslStaffel = S1 !== S2;
+    const dsl1Rel = dslOk ? Math.max(Math.min(dsl, S2) - S1, 0) : Math.max(dsl - S1, 0);
+    const kOk = R.kombiSoll == null || q.kombi > R.kombiSoll, ppRel = kOk ? Math.max(q.poGes - R.ppSchwelle, 0) : 0;
+    const ppRow = R.kombiSoll != null
+      ? { row: 'pp', rich: `o2 **Postpaid** **${gr(R.ppSchwelle)}** & **größer ${p(R.kombiSoll)}** Kombicard Quote`, quote: q.kombi, ist: q.poGes, rel: ppRel, betrag: R.ppBetrag, hint: kOk ? null : `Kombicard-Quote ${pf(q.kombi)}, Soll größer ${pf(R.kombiSoll)}`, dform: (c, b) => `IF(${b}>${R.kombiSoll},MAX(${c}-${R.ppSchwelle},0),0)` }
+      : { row: 'pp', rich: `o2 **Postpaid** (Voice/Data) **${gr(R.ppSchwelle)}**`, quote: null, ist: q.poGes, rel: ppRel, betrag: R.ppBetrag, dform: c => `MAX(${c}-${R.ppSchwelle},0)` };
     const rows = [
-      { row: 'pp', rich: `o2 **Postpaid** (Voice/Data) **${gr(R.ppSchwelle)}**`, quote: null, ist: q.poGes, rel: Math.max(q.poGes - R.ppSchwelle, 0), betrag: R.ppBetrag, dform: c => `MAX(${c}-${R.ppSchwelle},0)` },
+      ppRow,
       { row: 'ks', rich: `Komplettschutz ab der ${R.ksAb}. Versicherung ${R.ksBetrag}€`, quote: q.ks, ist: ks, rel: Math.max(ks - (R.ksAb - 1), 0), betrag: R.ksBetrag, dform: c => `MAX(${c}-${R.ksAb - 1},0)` },
-      { row: 'dsl1', rich: `je **o2 DSL** Neuvertrag **${gr(R.dslSchwelle)}**, DSL-Quote bis ${p(R.dslSoll)}`, quote: q.dsl, ist: dsl, rel: dslOk ? 0 : dslRel, betrag: R.dslBetragNiedrig, dform: (c, b) => `IF(${b}>${R.dslSoll},0,MAX(${c}-${R.dslSchwelle},0))` },
+      dslStaffel
+        ? { row: 'dsl1', rich: `je **o2 DSL** Neuvertrag${S1 > 0 ? ` **${gr(S1)}**` : ''}`, quote: q.dsl, ist: dsl, rel: dsl1Rel, betrag: R.dslBetragNiedrig, dform: (c, b) => `IF(${b}>${R.dslSoll},MAX(MIN(${c},${S2})-${S1},0),MAX(${c}-${S1},0))` }
+        : { row: 'dsl1', rich: `je **o2 DSL** Neuvertrag **${gr(R.dslSchwelle)}**, DSL-Quote bis ${p(R.dslSoll)}`, quote: q.dsl, ist: dsl, rel: dslOk ? 0 : dslRel, betrag: R.dslBetragNiedrig, dform: (c, b) => `IF(${b}>${R.dslSoll},0,MAX(${c}-${R.dslSchwelle},0))` },
       { row: 'dsl2', rich: `je **o2 DSL** Neuvertrag **${gr(R.dslSchwelle)}** & **größer ${p(R.dslSoll)}** DSL-Quote`, quote: q.dsl, ist: dsl, rel: dslOk ? dslRel : 0, betrag: R.dslBetragHoch, dform: (c, b) => `IF(${b}>${R.dslSoll},MAX(${c}-${R.dslSchwelle},0),0)` },
       { row: 'dslvvl', rich: `je **O2 DSL VVL ab der ersten**`, quote: null, ist: dslVvl, rel: dslVvl, betrag: R.dslVvlBetrag, dform: c => c },
       { row: 'vvl', rich: `o2 **VVL** größer **${R.vvlSchwelle} Stück**`, quote: null, ist: vvl, rel: Math.max(vvl - R.vvlSchwelle, 0), betrag: R.vvlBetrag, dform: c => `MAX(${c}-${R.vvlSchwelle},0)` },
@@ -401,7 +424,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const brutto = r2(summe + qual.reduce((s, x) => s + x.betrag, 0) + msy.betrag + korr.reduce((s, k) => s + k.betrag, 0) + (sl ? sl.betrag : 0));
     const sonder = { betrag: r2(n(inp.sonderBetrag)), text: String(inp.sonderText || '').trim() };
     const total = r2(Math.max(brutto, R.fix) + sonder.betrag);
-    return { q, rows, summe, qual, msy, korr, sonder, sl, brutto, total, fixGreift: brutto < R.fix, tz, fix: R.fix, azubi: !!inp.azubi };
+    return { q, rows, summe, qual, msy, korr, sonder, sl, brutto, total, fixGreift: brutto < R.fix, tz, fix: R.fix, azubi: !!inp.azubi, kombiSoll: R.kombiSoll };
   }
 
   // ---------- Excel-Export (gleiches Layout wie PDF, mit Formeln) ----------
@@ -1583,7 +1606,8 @@ const O2_RULE_GROUPS = [
   ['Urlaub/Krankheit', [['abwBetrag', '€ je Tag', 1]]],
   ['Qualitätsziele', [['abzug', 'Abzug je verfehltem Ziel %', 100], ['werbSoll', 'Werbeversprechen Soll %', 100], ['pencilSoll', 'Pencil Selling Soll %', 100], ['tvSoll', 'o2 TV Soll (Vollzeit)', 1], ['osSoll', 'Online-Schutz Soll (Vollzeit)', 1], ['tvSollTZ', 'o2 TV Soll (Azubi/Teilzeit)', 1], ['osSollTZ', 'Online-Schutz Soll (Azubi/Teilzeit)', 1]]],
   ['Telefonie-Soll nach Abwesenheit (Urlaub + Krank)', [['telTage1', 'Stufe 1: bis Tage', 1], ['telSoll1', 'Stufe 1: Telefonate', 1], ['telTage2', 'Stufe 2: bis Tage', 1], ['telSoll2', 'Stufe 2: Telefonate', 1], ['telTage3', 'Stufe 3: bis Tage', 1], ['telSoll3', 'Stufe 3: Telefonate', 1], ['telSoll4', 'länger: Telefonate', 1]]],
-  ['Boni & Fix', [['msySoll', 'MSY Soll %', 100], ['msyBonus', 'MSY Bonus €', 1], ['fix', 'Fixprovision €', 1]]]
+  ['Boni & Fix', [['msySoll', 'MSY Soll %', 100], ['msyBonus', 'MSY Bonus €', 1], ['fix', 'Fixprovision €', 1]]],
+  ['Azubi-Einstiegsschwellen', [['azPpSchwelle', 'Postpaid provisioniert ab Stück über', 1], ['azKombiSoll', 'Kombicard-Quote größer %', 100], ['azDslSchwelle1', 'DSL (15 €) ab Stück über', 1], ['azDslSchwelle2', 'DSL (30 €, Quote über Soll) ab Stück über', 1], ['azVvlSchwelle', 'VVL provisioniert ab Stück über', 1]]]
 ];
 
 
@@ -1594,7 +1618,7 @@ const PROFILES = {
     id: 'o2', prefix: 'provi', title: 'o2 Shops', core: window.Provi, BLANK: O2_BLANK, GROUPS: O2_GROUPS, RULE_GROUPS: O2_RULE_GROUPS, SL_DEFAULTS: O2_SL_DEFAULTS,
     GS_LABELS: { werb: 'Werbeversprechen', pencil: 'Pencil Selling', marketing: 'Telefonie', tv: 'o2 TV', os: 'Online-Schutz' },
     features: { teilzeit: true, einstieg: true }, pushLabel: 'Push-Provision', telField: 'marketing',
-    chips: (res, R) => [[`DSL ${pf(res.q.dsl)}`, res.q.dsl > R.dslSoll ? 'ok' : 'no'], [`KS ${pf(res.q.ks)}`]],
+    chips: (res, R) => [...(res.kombiSoll != null ? [[`Kombi ${pf(res.q.kombi)}`, res.q.kombi > res.kombiSoll ? 'ok' : 'no']] : []), [`DSL ${pf(res.q.dsl)}`, res.q.dsl > R.dslSoll ? 'ok' : 'no'], [`KS ${pf(res.q.ks)}`]],
     kpis: [
       { h: 'PO', v: (i, r) => show(r.q.poGes) }, { h: 'VVL', v: i => show(i.vvl) }, { h: 'DSL', v: i => show(i.dsl) }, { h: 'KS', v: i => show(i.ks) },
       { h: 'TV', q: 'tv', v: i => show(i.tv) }, { h: 'OS', q: 'os', v: i => show(i.schutzOnline) }, { h: 'DNE', q: 'werb', v: i => pcS(i.werb) },
@@ -1728,7 +1752,7 @@ function Editor({ inp, R, onPatch, onReset, onBack, onXlsx, onPdf, busy, importe
         <section className="inputs">
           <div className="card">
             <h2>Mitarbeiter</h2>
-            {CUR.features.teilzeit && <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!inp.azubi} onChange={e => onPatch({ azubi: e.target.checked })} /> Azubi (keine Fixprovision, Ziel {R.tvSollTZ} TV, {R.osSollTZ} Online-Schutz)</label>}
+            {CUR.features.teilzeit && <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!inp.azubi} onChange={e => onPatch({ azubi: e.target.checked })} /> Azubi (keine Fixprovision, Azubi-Einstiegsschwellen: Postpaid größer {R.azPpSchwelle} & Kombicard-Quote größer {Math.round(R.azKombiSoll * 100)} %, VVL größer {R.azVvlSchwelle}; Ziel {R.tvSollTZ} TV, {R.osSollTZ} Online-Schutz)</label>}
             {CUR.features.teilzeit && <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!!inp.teilzeit} onChange={e => onPatch({ teilzeit: e.target.checked })} /> Teilzeit (Ziel {R.tvSollTZ} TV, {R.osSollTZ} Online-Schutz)</label>}
             {CUR.features.einstieg && <label className="check" style={{ marginBottom: 12 }}><input type="checkbox" checked={!inp.einstiegsfrei} onChange={e => onPatch({ einstiegsfrei: !e.target.checked })} /> Einstiegsschwelle gilt (ohne Haken: Postpaid und DSL ab dem 1. Vertrag)</label>}
             <div className="grid">
@@ -1812,10 +1836,14 @@ const avgOf = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
 const eurN = v => v == null ? '–' : eur(v);
 const parseBetrag = t => { const s = String(t).trim(); if (!s) return null; const v = s.includes(',') ? parseFloat(s.replace(/\./g, '').replace(',', '.')) : parseFloat(s); return isFinite(v) ? Math.round(v * 100) / 100 : null; };
 const colLetter = i => { let s = '', n = i + 1; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
-// Gleicher Name (ohne Groß-/Kleinschreibung) = gleiche Zeile, auch wenn das Blatt anders heißt als beim Import
+// Gleicher Name (ohne Groß-/Kleinschreibung) = gleiche Zeile, auch wenn das Blatt anders heißt als beim Import.
+// Zusätzlich: Doppelname mit gleichem Anfang (z. B. „Eleni Maragkozidou“ = „Eleni Maragkozidou-Festeris“)
+const nameKey = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const nameLike = (a, b) => { if (!a || !b) return false; if (a === b) return true; const [k, l] = a.length < b.length ? [a, b] : [b, a]; return k.includes(' ') && l.startsWith(k) && /[ -]/.test(l[k.length]); };
 const canonSheet = (hist, name, sheet) => {
-  const n = String(name || '').trim().toLowerCase(); if (!n) return sheet;
-  const e = Object.values(hist).find(x => String(x.name || '').trim().toLowerCase() === n);
+  const n = nameKey(name); if (!n) return sheet;
+  const vs = Object.values(hist);
+  const e = vs.find(x => nameKey(x.name) === n) || vs.find(x => nameLike(n, nameKey(x.name)));
   return e ? e.sheet : sheet;
 };
 // Bereits versendete Abrechnungen (Versandnachweise) in die Historie übernehmen, ohne vorhandene Einträge zu überschreiben
@@ -1834,17 +1862,23 @@ function histFromSent(ov, employees, hist) {
   return out;
 }
 
-// Einträge zusammenführen: gleicher Name = gleiche Zeile, vorhandene Einträge bleiben unverändert
-function mergeHist(hist, src) {
-  const out = { ...hist }; let n = 0, skip = 0, last = null;
+// Einträge zusammenführen: gleicher Name = gleiche Zeile, vorhandene Einträge bleiben unverändert.
+// replaceImport: frühere Import-Werte (src „import“) werden korrigiert; Abrechnung, Versand und manuelle Einträge bleiben.
+function mergeHist(hist, src, replaceImport) {
+  const out = { ...hist }; let n = 0, skip = 0, upd = 0, last = null;
+  const at = new Date().toISOString();
   Object.values(src || {}).forEach(e => {
     if (!e || monIdx(e.monat) < 0 || typeof e.total !== 'number' || !e.jahr) return;
-    const sheet = canonSheet(out, e.name, e.sheet), k = histKey(e.jahr, e.monat, sheet);
-    if (out[k]) { skip++; return; }
-    out[k] = { jahr: String(e.jahr), monat: e.monat, sheet, name: e.name || sheet, total: e.total, at: new Date().toISOString(), src: 'import' };
+    const sheet = canonSheet(out, e.name, e.sheet), k = histKey(e.jahr, e.monat, sheet), cur = out[k];
+    if (cur) {
+      if (replaceImport && cur.src === 'import' && cur.total !== e.total) { out[k] = { ...cur, total: e.total, at }; upd++; }
+      else skip++;
+      return;
+    }
+    out[k] = { jahr: String(e.jahr), monat: e.monat, sheet, name: e.name || sheet, total: e.total, at, src: 'import' };
     last = String(e.jahr); n++;
   });
-  return { out, n, skip, last };
+  return { out, n, skip, upd, last };
 }
 // Verschlüsselte Start-Historie (AES-GCM, Schlüssel per PBKDF2 aus dem Passwort)
 const seedB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -2691,30 +2725,33 @@ function App() {
   useEffect(() => save(pk('hist'), hist), [hist]);
   // Einmalig: bereits versendete Abrechnungen aus den Versandnachweisen übernehmen
   useEffect(() => { setHist(h => histFromSent(ov, data ? data.employees : [], h)); }, []);
-  // Verschlüsselte Start-Historie: einmal Passwort eingeben, danach liegt alles lokal im Browser
+  // Verschlüsselte Start-Historie: einmal Passwort eingeben, danach liegt alles lokal im Browser.
+  // seedDone = Stand der übernommenen Datei (true = Stand 1). Neuer Stand in der Datei (rev) → erneut freischalten.
+  const seedRevDone = () => { const d = load(pk('seedDone'), false); return d === true ? 1 : (typeof d === 'number' ? d : 0); };
   const [seedBox, setSeedBox] = useState(null);
   const [seedPw, setSeedPw] = useState('');
   useEffect(() => {
-    if (load(pk('seedDone'), false)) return;
-    fetch('historie-seed.enc.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.ct) setSeedBox(j); }).catch(() => {});
+    fetch('historie-seed.enc.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.ct && (j.rev || 1) > seedRevDone()) setSeedBox({ ...j, upd: seedRevDone() > 0 }); }).catch(() => {});
   }, []);
   async function unlockSeed() {
     try {
-      const plain = await decryptSeed(seedBox, seedPw);
-      let total = 0;
+      const plain = await decryptSeed(seedBox, seedPw), rev = seedBox.rev || 1;
+      let total = 0, upd = 0;
       Object.keys(PROFILES).forEach(id => {
-        const src = plain[id] && plain[id].hist; if (!src) return;
-        if (id === CUR.id) { const r = mergeHist(hist, src); setHist(r.out); total += r.n; }
-        else {
-          const k = PROFILES[id].prefix + '_hist'; let cur = {};
-          try { cur = JSON.parse(localStorage.getItem(k)) || {}; } catch (e) {}
-          const r = mergeHist(cur, src); total += r.n;
-          try { localStorage.setItem(k, JSON.stringify(r.out)); } catch (e) {}
+        const src = plain[id] && plain[id].hist;
+        if (src) {
+          if (id === CUR.id) { const r = mergeHist(hist, src, true); setHist(r.out); total += r.n; upd += r.upd; }
+          else {
+            const k = PROFILES[id].prefix + '_hist'; let cur = {};
+            try { cur = JSON.parse(localStorage.getItem(k)) || {}; } catch (e) {}
+            const r = mergeHist(cur, src, true); total += r.n; upd += r.upd;
+            try { localStorage.setItem(k, JSON.stringify(r.out)); } catch (e) {}
+          }
         }
-        try { localStorage.setItem(PROFILES[id].prefix + '_seedDone', 'true'); } catch (e) {}
+        try { localStorage.setItem(PROFILES[id].prefix + '_seedDone', JSON.stringify(rev)); } catch (e) {}
       });
       setSeedBox(null); setSeedPw('');
-      setMsg(`Historie freigeschaltet: ${total} Einträge übernommen (o2 Shops und Fachhandel). Sie liegt jetzt nur lokal in diesem Browser.`);
+      setMsg(`Historie freigeschaltet: ${total} Einträge übernommen${upd ? `, ${upd} korrigiert` : ''} (o2 Shops und Fachhandel). Sie liegt jetzt nur lokal in diesem Browser.`);
     } catch (e) { setMsg('Passwort falsch oder Datei beschädigt.'); }
   }
   const recordMonth = xs => {
@@ -2964,8 +3001,8 @@ ${chosen.map((x, k) => { const nm = String(x.inp.vollerName || x.e.sheet).trim()
         </div>)}
       {seedBox && (
         <div className="card special">
-          <h2>Historie freischalten</h2>
-          <p className="empty" style={{ margin: '0 0 12px' }}>Die bisherigen Monate liegen verschlüsselt bereit. Passwort einmal eingeben, danach liegt die Historie nur lokal in diesem Browser.</p>
+          <h2>{seedBox.upd ? 'Neue Historie freischalten' : 'Historie freischalten'}</h2>
+          <p className="empty" style={{ margin: '0 0 12px' }}>{seedBox.upd ? 'Neuer Stand der Historie liegt verschlüsselt bereit' : 'Die bisherigen Monate liegen verschlüsselt bereit'}{seedBox.label ? ` (${seedBox.label})` : ''}. Passwort einmal eingeben, danach liegt die Historie nur lokal in diesem Browser.</p>
           <div className="histform">
             <label className="field"><span>Passwort</span><input type="password" autoComplete="off" value={seedPw} onChange={e => setSeedPw(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') unlockSeed(); }} /></label>
             <button className="primary" onClick={unlockSeed} disabled={!seedPw.trim()}>Freischalten</button>
@@ -3053,7 +3090,7 @@ ${chosen.map((x, k) => { const nm = String(x.inp.vollerName || x.e.sheet).trim()
                         <td colSpan={CUR.kpis.length + 4}>
                           <div className="morebar">
                             <button className="btn-s" onClick={() => setEdit(x.e.sheet)}>Bearbeiten</button>
-                            {CUR.features.teilzeit && <label className="tgl" title="Azubi: keine Fixprovision"><input type="checkbox" checked={!!i.azubi} onChange={ev => patchSl(x.e.sheet, { azubi: ev.target.checked })} />Azubi</label>}
+                            {CUR.features.teilzeit && <label className="tgl" title="Azubi: keine Fixprovision, eigene Einstiegsschwellen (Postpaid größer 3 & Kombicard-Quote größer 25 %, DSL ab dem 1., VVL größer 8)"><input type="checkbox" checked={!!i.azubi} onChange={ev => patchSl(x.e.sheet, { azubi: ev.target.checked })} />Azubi</label>}
                             {CUR.features.teilzeit && <label className="tgl"><input type="checkbox" checked={!!i.teilzeit} onChange={ev => patchSl(x.e.sheet, { teilzeit: ev.target.checked })} />Teilzeit</label>}
                             {CUR.features.einstieg && <label className="tgl" title="Haken = Einstiegsschwelle gilt. Ohne Haken: Postpaid und DSL ab dem 1. Vertrag"><input type="checkbox" checked={!i.einstiegsfrei} onChange={ev => patchSl(x.e.sheet, { einstiegsfrei: !ev.target.checked })} />Einstiegsschwelle</label>}
                             <label className="tgl"><input type="checkbox" checked={!!i.shopleiter} onChange={ev => patchSl(x.e.sheet, { shopleiter: ev.target.checked })} />Shopleiter</label>
