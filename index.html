@@ -1863,7 +1863,7 @@ function histFromSent(ov, employees, hist) {
 }
 
 // Einträge zusammenführen: gleicher Name = gleiche Zeile, vorhandene Einträge bleiben unverändert.
-// replaceImport: frühere Import-Werte (src „import“) werden korrigiert; Abrechnung, Versand und manuelle Einträge bleiben.
+// replaceImport: Werte aus der Start-Historie (Provisionstabelle) ersetzen vorhandene Einträge; nur manuell geänderte Einträge bleiben.
 function mergeHist(hist, src, replaceImport) {
   const out = { ...hist }; let n = 0, skip = 0, upd = 0, last = null;
   const at = new Date().toISOString();
@@ -1871,7 +1871,7 @@ function mergeHist(hist, src, replaceImport) {
     if (!e || monIdx(e.monat) < 0 || typeof e.total !== 'number' || !e.jahr) return;
     const sheet = canonSheet(out, e.name, e.sheet), k = histKey(e.jahr, e.monat, sheet), cur = out[k];
     if (cur) {
-      if (replaceImport && cur.src === 'import' && cur.total !== e.total) { out[k] = { ...cur, total: e.total, at }; upd++; }
+      if (replaceImport && cur.src !== 'manuell' && cur.total !== e.total) { out[k] = { ...cur, total: e.total, at }; upd++; }
       else skip++;
       return;
     }
@@ -2939,7 +2939,17 @@ ${chosen.map((x, k) => { const nm = String(x.inp.vollerName || x.e.sheet).trim()
 
   if (showPrev) return (<Vorschau vis={vis} data={data} R={R} hist={hist} tzSet={tzSet} azSet={azSet} slSet={slSet} esSet={esSet} onBack={() => setShowPrev(false)} />);
 
-  if (showHist) return (<div className="wrap"><Header /><Historie vis={vis} hist={hist} setHist={setHist} title={CUR.title} profil={CUR.id} defJahr={meta.jahr} onBack={() => setShowHist(false)} /></div>);
+  const seedCard = seedBox && (
+        <div className="card special">
+          <h2>{seedBox.upd ? 'Neue Historie freischalten' : 'Historie freischalten'}</h2>
+          <p className="empty" style={{ margin: '0 0 12px' }}>{seedBox.upd ? 'Neuer Stand der Historie liegt verschlüsselt bereit' : 'Die bisherigen Monate liegen verschlüsselt bereit'}{seedBox.label ? ` (${seedBox.label})` : ''}. Passwort einmal eingeben, danach liegt die Historie nur lokal in diesem Browser.</p>
+          <div className="histform">
+            <label className="field"><span>Passwort</span><input type="password" autoComplete="off" value={seedPw} onChange={e => setSeedPw(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') unlockSeed(); }} /></label>
+            <button className="primary" onClick={unlockSeed} disabled={!seedPw.trim()}>Freischalten</button>
+            <button className="ghost" onClick={() => setSeedBox(null)}>Später</button>
+          </div>
+        </div>);
+  if (showHist) return (<div className="wrap"><Header />{msg && <p className="msg">{msg}</p>}{seedCard}<Historie key={seedBox ? 'h0' : 'h1'} vis={vis} hist={hist} setHist={setHist} title={CUR.title} profil={CUR.id} defJahr={meta.jahr} onBack={() => setShowHist(false)} /></div>);
 
   const closeMenu = e => { const d = e.currentTarget.closest('details'); if (d) d.open = false; };
   const metaFields = (
@@ -2999,16 +3009,7 @@ ${chosen.map((x, k) => { const nm = String(x.inp.vollerName || x.e.sheet).trim()
             <button className="ghost" onClick={() => setRelayBox(null)}>Später</button>
           </div>
         </div>)}
-      {seedBox && (
-        <div className="card special">
-          <h2>{seedBox.upd ? 'Neue Historie freischalten' : 'Historie freischalten'}</h2>
-          <p className="empty" style={{ margin: '0 0 12px' }}>{seedBox.upd ? 'Neuer Stand der Historie liegt verschlüsselt bereit' : 'Die bisherigen Monate liegen verschlüsselt bereit'}{seedBox.label ? ` (${seedBox.label})` : ''}. Passwort einmal eingeben, danach liegt die Historie nur lokal in diesem Browser.</p>
-          <div className="histform">
-            <label className="field"><span>Passwort</span><input type="password" autoComplete="off" value={seedPw} onChange={e => setSeedPw(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') unlockSeed(); }} /></label>
-            <button className="primary" onClick={unlockSeed} disabled={!seedPw.trim()}>Freischalten</button>
-            <button className="ghost" onClick={() => setSeedBox(null)}>Später</button>
-          </div>
-        </div>)}
+      {seedCard}
 
       {list.length === 0 && <div className="card"><div className="tablehead2"><h2>Abrechnungsmonat</h2>{metaFields}</div></div>}
 

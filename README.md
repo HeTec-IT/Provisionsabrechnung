@@ -31,7 +31,7 @@ Button „Historie“ (oben): Tabelle aller Provisionen je Mitarbeiter und Monat
 - Zellen anklicken = Betrag ändern oder löschen. Unten können alte Monate nachgetragen werden.
 - „Historie importieren“ lädt eine JSON-Datei mit alten Monaten (je Bereich eine Datei, vorhandene Einträge werden nicht überschrieben).
 - `historie-seed.enc.json` enthält die bisherigen Monate nur verschlüsselt (AES-256-GCM). Beim ersten Öffnen fragt die App einmal nach dem Passwort und legt die Historie lokal im Browser ab. Das Passwort steht nicht im Repository.
-- Stand 2 (Dez 2026): o2 2025 (Januar–Dezember) und 2026 (Januar–November), Fachhandel 2026 (Januar–September). Hat ein Browser einen älteren Stand übernommen, erscheint „Neue Historie freischalten“. Frühere Import-Werte werden dabei korrigiert, Abrechnungen, Versandnachweise und manuelle Einträge bleiben unverändert.
+- Stand 2 (Dez 2026): o2 2025 (Januar–Dezember) und 2026 (Januar–November), Fachhandel 2026 (Januar–September). Hat ein Browser einen älteren Stand übernommen, erscheint „Neue Historie freischalten“. Die Werte der Provisionstabelle ersetzen vorhandene Einträge dieser Monate, nur manuell geänderte Einträge bleiben.
 - Die Historie ist Teil der Sicherung (JSON).
 
 Alle Daten bleiben lokal im Browser (localStorage). Keine Daten werden hochgeladen, die Historie liegt nicht im Repository.
